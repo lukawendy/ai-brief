@@ -1,0 +1,51 @@
+name: Daily Brief
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      brief_date:
+        description: "Override date (YYYY-MM-DD)"
+        required: false
+      mode:
+        description: "flash / pro / ultra"
+        required: false
+        default: "ultra"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch brief from NAS webhook
+        env:
+          BRIEF_WEBHOOK_URL: ${{ secrets.BRIEF_WEBHOOK_URL }}
+          BRIEF_WEBHOOK_TOKEN: ${{ secrets.BRIEF_WEBHOOK_TOKEN }}
+          BRIEF_TIMEZONE: ${{ vars.BRIEF_TIMEZONE }}
+          BRIEF_SITE_URL: ${{ vars.BRIEF_SITE_URL }}
+          BRIEF_MODE: ${{ inputs.mode }}
+          BRIEF_DATE: ${{ inputs.brief_date }}
+        run: python scripts/fetch_daily_brief.py
+
+      - name: Commit published brief
+        run: |
+          if git diff --quiet; then
+            echo "No content changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html archive run_log.txt
+          git commit -m "docs: publish daily brief"
+          git push
